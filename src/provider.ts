@@ -972,6 +972,9 @@ const UNSUPPORTED_TOOL_RESULT = "[Unsupported tool result content]";
 /** VS Code marks prompt cache breakpoints with a data part of this type; it carries no content. */
 const CACHE_CONTROL_MIME_TYPE = "cache_control";
 
+// The gateway's typed `has` omits `free`, which Vercel's model filtering docs list and the API accepts.
+type GatewayHas = (Exclude<ModelCapability, "free"> | `!quantization:${string}`)[];
+
 // The breakpoints themselves are dropped, so the gateway is asked to cache wherever the provider supports it.
 function gatewayOptions(options: {
 	autoCaching: boolean;
@@ -1005,7 +1008,7 @@ function gatewayOptions(options: {
 				quotaEntityId?: string;
 				models?: string[];
 				inferenceRegion?: { scope: "zone"; geoRegion: InferenceRegion };
-				has?: (ModelCapability | `!quantization:${string}`)[];
+				has?: GatewayHas;
 				serviceTier?: ServiceTier;
 				sessionAffinity?: false;
 				providerTimeouts?: { byok: Record<string, number> };
@@ -1071,7 +1074,7 @@ function gatewayOptions(options: {
 				has: [
 					...(requiredCapabilities ?? []),
 					...(excludeQuantizations ?? []).map((format) => `!quantization:${format}` as const),
-				],
+				] as GatewayHas,
 			}),
 			...(serviceTier && { serviceTier }),
 			...(!sessionAffinity && { sessionAffinity: false }),
