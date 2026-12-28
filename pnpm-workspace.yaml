@@ -1,13 +1,13 @@
 catalog:
-  '@ai-sdk/gateway': 4.0.176
-  '@biomejs/biome': 2.6.11
+  '@ai-sdk/gateway': 4.0.181
+  '@biomejs/biome': 2.6.12
   '@changesets/cli': 3.2.0
   '@types/json-schema': 7.0.15
   '@types/node': 26.6.12
   '@vscode/vsce': 4.1.1
-  ai: 7.1.15
-  bunchee: 7.2.0
-  knip: 6.57.0
+  ai: 7.1.21
+  bunchee: 7.2.1
+  knip: 6.59.0
   lefthook: 2.3.3
   # bunchee refuses to build on TypeScript 7 without the TypeScript 6 JavaScript API, which it
   # looks for by name. Remove the shim once bunchee runs on TS 7 alone.
