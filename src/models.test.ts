@@ -6,6 +6,10 @@ const getConfiguration = vi.hoisted(() =>
 
 vi.mock("vscode", () => ({
 	workspace: { getConfiguration },
+	l10n: {
+		t: (message: string, ...args: unknown[]) =>
+			message.replace(/\{(\d+)\}/g, (_match, index: string) => String(args[Number(index)])),
+	},
 	EventEmitter: class {
 		event = vi.fn();
 		fire = vi.fn();

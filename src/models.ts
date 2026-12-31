@@ -1,4 +1,4 @@
-import type { LanguageModelChatInformation } from "vscode";
+import { type LanguageModelChatInformation, l10n } from "vscode";
 import { getConfig } from "./config";
 import { MODELS_CACHE_TTL_MS, MODELS_ENDPOINT } from "./constants";
 import { logger } from "./logger";
@@ -184,27 +184,39 @@ function describeRegions(model: Model): string | undefined {
 	const regions = Array.isArray(model.regions)
 		? model.regions.filter((region) => typeof region === "string" && /^[a-z]{2,8}$/.test(region))
 		: [];
-	return regions.length > 0 ? `Regions: ${regions.join(", ").toUpperCase()}.` : undefined;
+	return regions.length > 0 ? l10n.t("Regions: {0}.", regions.join(", ").toUpperCase()) : undefined;
 }
 
-const TRAINING_POLICY = new Map<unknown, string>([
-	["all", "no provider trains on prompts"],
-	["some", "some providers may train on prompts"],
-	["none", "providers may train on prompts"],
-]);
+function trainingPolicy(value: unknown): string | undefined {
+	switch (value) {
+		case "all":
+			return l10n.t("no provider trains on prompts");
+		case "some":
+			return l10n.t("some providers may train on prompts");
+		case "none":
+			return l10n.t("providers may train on prompts");
+		default:
+			return undefined;
+	}
+}
 
-const RETENTION_POLICY = new Map<unknown, string>([
-	["all", "zero data retention with every provider"],
-	["some", "zero data retention with some providers"],
-	["none", "no provider offers zero data retention"],
-]);
+function retentionPolicy(value: unknown): string | undefined {
+	switch (value) {
+		case "all":
+			return l10n.t("zero data retention with every provider");
+		case "some":
+			return l10n.t("zero data retention with some providers");
+		case "none":
+			return l10n.t("no provider offers zero data retention");
+		default:
+			return undefined;
+	}
+}
 
 // The gateway assumes a provider trains on prompts unless it has an agreement saying otherwise.
 function describeDataPolicy(model: Model): string | undefined {
-	const parts = [TRAINING_POLICY.get(model.no_training), RETENTION_POLICY.get(model.zdr)].filter(
-		Boolean,
-	);
-	return parts.length > 0 ? `Data: ${parts.join("; ")}.` : undefined;
+	const parts = [trainingPolicy(model.no_training), retentionPolicy(model.zdr)].filter(Boolean);
+	return parts.length > 0 ? l10n.t("Data: {0}.", parts.join("; ")) : undefined;
 }
 
 const PRICE_FORMAT = new Intl.NumberFormat("en-US", {
@@ -243,12 +255,12 @@ function modelPrice(model: Model): ModelPrice {
 function describePricing(model: Model): string | undefined {
 	const { input, output, cacheRead, cacheWrite } = modelPrice(model);
 	const parts = [
-		input && `${input} per million input tokens`,
-		output && `${output} per million output tokens`,
-		cacheRead && `${cacheRead} per million cache read tokens`,
-		cacheWrite && `${cacheWrite} per million cache write tokens`,
+		input && l10n.t("{0} per million input tokens", input),
+		output && l10n.t("{0} per million output tokens", output),
+		cacheRead && l10n.t("{0} per million cache read tokens", cacheRead),
+		cacheWrite && l10n.t("{0} per million cache write tokens", cacheWrite),
 	].filter(Boolean);
-	return parts.length > 0 ? `Price: ${parts.join(", ")}.` : undefined;
+	return parts.length > 0 ? l10n.t("Price: {0}.", parts.join(", ")) : undefined;
 }
 
 /**
@@ -406,22 +418,24 @@ export class ModelsClient {
 		return data.filter(isChatModel).map((model) => {
 			const identity = parseModelIdentity(model.id);
 			const tags = (model.tags ?? []).map((tag) => tag.toLowerCase());
-			const description = model.description || "No description available.";
+			const description = model.description || l10n.t("No description available.");
 			const deprecated = deprecationDate(model);
 			const cutoff = knowledgeCutoff(model);
 			const tooltip = [
 				description,
 				describePricing(model),
-				cutoff && `Knowledge cutoff: ${cutoff}.`,
+				cutoff && l10n.t("Knowledge cutoff: {0}.", cutoff),
 				describeRegions(model),
 				describeDataPolicy(model),
-				deprecated && `The gateway marks this model as deprecated from ${deprecated}.`,
+				deprecated && l10n.t("The gateway marks this model as deprecated from {0}.", deprecated),
 			].filter(Boolean);
 
 			return {
 				id: model.id,
 				name: model.name,
-				detail: deprecated ? `Vercel AI Gateway, deprecated ${deprecated}` : "Vercel AI Gateway",
+				detail: deprecated
+					? l10n.t("Vercel AI Gateway, deprecated {0}", deprecated)
+					: l10n.t("Vercel AI Gateway"),
 				family: identity.family,
 				version: identity.version,
 				...splitContextWindow(model.context_window, model.max_tokens),
