@@ -133,8 +133,24 @@ function createStoredToken(
 	};
 }
 
-export function checkVercelCliAvailable(): boolean {
-	return getVercelCliToken() !== null;
+export type VercelCliStatus = "logged-in" | "logged-out" | "not-installed";
+
+function isVercelCliOnPath(): boolean {
+	const names = os.platform() === "win32" ? ["vercel.cmd", "vercel.exe", "vercel.ps1"] : ["vercel"];
+	return (process.env.PATH ?? "")
+		.split(path.delimiter)
+		.filter(Boolean)
+		.some((dir) => names.some((name) => fs.existsSync(path.join(dir, name))));
+}
+
+export function getVercelCliStatus(): VercelCliStatus {
+	if (getVercelCliToken() !== null) {
+		return "logged-in";
+	}
+	// The CLI creates its data directory on first run, which covers installs outside PATH.
+	const installed =
+		isVercelCliOnPath() || fs.existsSync(path.join(getUserDataDir(), "com.vercel.cli"));
+	return installed ? "logged-out" : "not-installed";
 }
 
 const VERCEL_API = "https://api.vercel.com";

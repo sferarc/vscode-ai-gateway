@@ -38,20 +38,59 @@ describe("vercel-auth", () => {
 		globalThis.fetch = originalFetch;
 	});
 
-	describe("checkVercelCliAvailable", () => {
-		it("returns true when CLI token exists, false otherwise", async () => {
-			const { checkVercelCliAvailable } = await import("./vercel-auth");
+	describe("getVercelCliStatus", () => {
+		const authJson = path.join(
+			"/Users/test/Library/Application Support",
+			"com.vercel.cli",
+			"auth.json",
+		);
+		const dataDir = path.join("/Users/test/Library/Application Support", "com.vercel.cli");
+		let savedPath: string | undefined;
 
-			vi.mocked(fs.existsSync).mockReturnValue(true);
+		beforeEach(() => {
+			savedPath = process.env.PATH;
+			process.env.PATH = "/usr/local/bin";
+			delete process.env.XDG_DATA_HOME;
+		});
+
+		afterEach(() => {
+			process.env.PATH = savedPath;
+		});
+
+		function existing(...paths: string[]) {
+			vi.mocked(fs.existsSync).mockImplementation((p) => paths.includes(String(p)));
+		}
+
+		it("reports logged-in when the CLI token exists", async () => {
+			const { getVercelCliStatus } = await import("./vercel-auth");
+			existing(authJson);
 			vi.mocked(fs.readFileSync).mockReturnValue(JSON.stringify({ token: "t" }));
-			expect(checkVercelCliAvailable()).toBe(true);
+			expect(getVercelCliStatus()).toBe("logged-in");
+		});
 
-			vi.mocked(fs.existsSync).mockReturnValue(false);
-			expect(checkVercelCliAvailable()).toBe(false);
+		it("reports logged-out when the CLI is on PATH without a token", async () => {
+			const { getVercelCliStatus } = await import("./vercel-auth");
+			existing(path.join("/usr/local/bin", "vercel"));
+			expect(getVercelCliStatus()).toBe("logged-out");
+		});
 
-			vi.mocked(fs.existsSync).mockReturnValue(true);
+		it("reports logged-out when only the CLI data directory exists", async () => {
+			const { getVercelCliStatus } = await import("./vercel-auth");
+			existing(dataDir);
+			expect(getVercelCliStatus()).toBe("logged-out");
+		});
+
+		it("reports logged-out for an unreadable token file", async () => {
+			const { getVercelCliStatus } = await import("./vercel-auth");
+			existing(authJson, dataDir);
 			vi.mocked(fs.readFileSync).mockReturnValue("invalid{");
-			expect(checkVercelCliAvailable()).toBe(false);
+			expect(getVercelCliStatus()).toBe("logged-out");
+		});
+
+		it("reports not-installed when nothing is found", async () => {
+			const { getVercelCliStatus } = await import("./vercel-auth");
+			existing();
+			expect(getVercelCliStatus()).toBe("not-installed");
 		});
 	});
 
@@ -181,9 +220,9 @@ describe("vercel-auth", () => {
 
 		it("reports the CLI as unavailable when auth.json has no token", async () => {
 			vi.mocked(fs.readFileSync).mockReturnValue(JSON.stringify({ notToken: "x" }));
-			const { checkVercelCliAvailable } = await import("./vercel-auth");
+			const { getVercelCliStatus } = await import("./vercel-auth");
 
-			expect(checkVercelCliAvailable()).toBe(false);
+			expect(getVercelCliStatus() === "logged-in").toBe(false);
 		});
 	});
 
@@ -211,8 +250,8 @@ describe("vercel-auth", () => {
 		});
 
 		async function expectAuthJsonAt(expected: string) {
-			const { checkVercelCliAvailable } = await import("./vercel-auth");
-			expect(checkVercelCliAvailable()).toBe(true);
+			const { getVercelCliStatus } = await import("./vercel-auth");
+			expect(getVercelCliStatus() === "logged-in").toBe(true);
 			expect(fs.existsSync).toHaveBeenCalledWith(expected);
 			expect(fs.readFileSync).toHaveBeenCalledWith(expected, "utf8");
 		}
@@ -277,8 +316,8 @@ describe("vercel-auth", () => {
 			["null", null],
 		])("reports the CLI as unavailable for auth.json with %s", async (_label, authJson) => {
 			vi.mocked(fs.readFileSync).mockReturnValue(JSON.stringify(authJson));
-			const { checkVercelCliAvailable } = await import("./vercel-auth");
-			expect(checkVercelCliAvailable()).toBe(false);
+			const { getVercelCliStatus } = await import("./vercel-auth");
+			expect(getVercelCliStatus() === "logged-in").toBe(false);
 		});
 
 		it("does not send a numeric auth.json token as the bearer token", async () => {

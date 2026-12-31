@@ -32,7 +32,7 @@ Install from the [VS Code Marketplace](https://marketplace.visualstudio.com/item
 Open the Command Palette (`Cmd/Ctrl + Shift + P`) and run **Vercel AI Gateway: Manage Authentication**. With no sessions yet, it goes straight to adding one and asks for a method:
 
 - **API Key** is always offered.
-- **Vercel OIDC** is offered only when the Vercel CLI is logged in on this machine (`vercel login`).
+- **Vercel OIDC** is always listed. It needs the Vercel CLI logged in on this machine; if it is not, the extension says so and offers a terminal with `vercel login` typed (not run) and a link to the docs.
 
 ### API key
 
@@ -171,7 +171,7 @@ Label the extension's chat requests in AI Gateway's [usage reports](https://verc
 - **Check your setup.** Run **Vercel AI Gateway: Check Connection**. A 401 or 403 means the gateway rejected the key or token; no status means the endpoint could not be reached.
 - **No models in the model picker.** Either there is no active session (sign in with Manage Authentication) or fetching the model list failed; the failure is logged in the output channel. Check that `vercelAiGateway.endpoint` points at a reachable gateway.
 - **Untrusted folders (Restricted Mode).** The extension stays enabled, but VS Code ignores workspace values of `vercelAiGateway.timeout`, `vercelAiGateway.providerSort` and `vercelAiGateway.providerOrder` until you trust the folder. Your user settings still apply.
-- **Vercel OIDC is not offered.** The Vercel CLI is not logged in. Run `vercel login` and try again.
+- **Vercel OIDC says the CLI is not logged in or not installed.** Pick **Open terminal** in the message, press Enter to run `vercel login`, then pick Vercel OIDC again. Install the Vercel CLI first if it is missing.
 - **Spend budget used up (HTTP 402).** A budget on the team, project, API key or team member has reached its limit, and the gateway refuses requests until it resets or is raised. The error names which budget, its spend and its limit.
 - **Request rejected as invalid (HTTP 400).** The gateway or the model provider refused the request; the error shows its reason. When the reason is a prompt too long for the model, start a new chat or attach fewer files.
 - **No provider meets the data policy (HTTP 400).** With `vercelAiGateway.disallowPromptTraining` or `vercelAiGateway.zeroDataRetention` on, the gateway found no provider of the chosen model that meets it. Pick another model, or turn the setting off.
