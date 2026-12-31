@@ -10,6 +10,8 @@ const hoisted = vi.hoisted(() => ({
 	mockShowQuickPick: vi.fn(),
 	mockShowInputBox: vi.fn(),
 	mockExecuteCommand: vi.fn(),
+	mockSendText: vi.fn(),
+	mockOpenExternal: vi.fn(),
 }));
 
 vi.mock("vscode", () => ({
@@ -21,12 +23,15 @@ vi.mock("vscode", () => ({
 	ProgressLocation: { Notification: 15 },
 	authentication: { registerAuthenticationProvider: vi.fn(() => ({ dispose: vi.fn() })) },
 	commands: { executeCommand: hoisted.mockExecuteCommand },
+	env: { openExternal: hoisted.mockOpenExternal },
+	Uri: { parse: (value: string) => value },
 	window: {
 		showInputBox: hoisted.mockShowInputBox,
 		showQuickPick: hoisted.mockShowQuickPick,
 		showInformationMessage: vi.fn(),
 		showErrorMessage: vi.fn(),
 		showWarningMessage: vi.fn(),
+		createTerminal: vi.fn(() => ({ show: vi.fn(), sendText: hoisted.mockSendText })),
 		withProgress: vi.fn((_options: unknown, task: () => unknown) => task()),
 	},
 }));
@@ -41,7 +46,7 @@ vi.mock("./logger", () => ({
 }));
 
 vi.mock("./vercel-auth", () => ({
-	checkVercelCliAvailable: vi.fn(() => false),
+	getVercelCliStatus: vi.fn(() => "logged-in" as const),
 	createInteractiveOidcSession: vi.fn(),
 	refreshOidcToken: vi.fn(),
 }));
@@ -50,11 +55,7 @@ import { type ExtensionContext, window } from "vscode";
 import { VercelAIAuthenticationProvider } from "./auth";
 import { AuthCancelledError } from "./errors";
 import { logger } from "./logger";
-import {
-	checkVercelCliAvailable,
-	createInteractiveOidcSession,
-	refreshOidcToken,
-} from "./vercel-auth";
+import { createInteractiveOidcSession, getVercelCliStatus, refreshOidcToken } from "./vercel-auth";
 
 const SESSIONS_KEY = "vercelAiGateway.sessions";
 const ACTIVE_KEY = "vercelAiGateway.activeSession";
@@ -225,7 +226,7 @@ describe("VercelAIAuthenticationProvider", () => {
 		};
 
 		async function addOidc(overrides: Partial<typeof token>) {
-			vi.mocked(checkVercelCliAvailable).mockReturnValue(true);
+			vi.mocked(getVercelCliStatus).mockReturnValue("logged-in");
 			vi.mocked(createInteractiveOidcSession).mockResolvedValueOnce({ ...token, ...overrides });
 			hoisted.mockShowQuickPick.mockResolvedValueOnce({
 				label: "Vercel OIDC",
@@ -553,7 +554,7 @@ describe("VercelAIAuthenticationProvider", () => {
 		it.each(["Team selection cancelled", "Project selection is required"])(
 			"stays silent when the OIDC picker is dismissed (%s)",
 			async (message) => {
-				vi.mocked(checkVercelCliAvailable).mockReturnValue(true);
+				vi.mocked(getVercelCliStatus).mockReturnValue("logged-in");
 				vi.mocked(createInteractiveOidcSession).mockRejectedValueOnce(
 					new AuthCancelledError(message),
 				);
@@ -584,7 +585,7 @@ describe("VercelAIAuthenticationProvider", () => {
 		);
 
 		it("still reports a failure to load teams", async () => {
-			vi.mocked(checkVercelCliAvailable).mockReturnValue(true);
+			vi.mocked(getVercelCliStatus).mockReturnValue("logged-in");
 			vi.mocked(createInteractiveOidcSession).mockRejectedValueOnce(
 				new Error("Failed to load teams: Failed to fetch teams: 500"),
 			);
@@ -602,24 +603,67 @@ describe("VercelAIAuthenticationProvider", () => {
 	});
 
 	describe("authentication method options", () => {
-		it("offers only API key when the Vercel CLI is not logged in", async () => {
-			vi.mocked(checkVercelCliAvailable).mockReturnValue(false);
-			hoisted.mockShowQuickPick.mockResolvedValueOnce(undefined as never);
+		it.each(["logged-in", "logged-out", "not-installed"] as const)(
+			"always offers OIDC next to the API key (%s)",
+			async (status) => {
+				vi.mocked(getVercelCliStatus).mockReturnValue(status);
+				hoisted.mockShowQuickPick.mockResolvedValueOnce(undefined as never);
 
-			await provider.createSession([]).catch(() => undefined);
+				await provider.createSession([]).catch(() => undefined);
 
-			const options = hoisted.mockShowQuickPick.mock.calls[0]?.[0] as Array<{ value: string }>;
-			expect(options.map((o) => o.value)).toEqual(["api-key"]);
-		});
+				const options = hoisted.mockShowQuickPick.mock.calls[0]?.[0] as Array<{ value: string }>;
+				expect(options.map((o) => o.value)).toEqual(["api-key", "oidc"]);
+			},
+		);
 
-		it("also offers OIDC when the Vercel CLI is logged in", async () => {
-			vi.mocked(checkVercelCliAvailable).mockReturnValue(true);
-			hoisted.mockShowQuickPick.mockResolvedValueOnce(undefined as never);
+		describe("OIDC without a usable Vercel CLI", () => {
+			const pick = { label: "Vercel OIDC", value: "oidc" } as never;
 
-			await provider.createSession([]).catch(() => undefined);
+			it("offers a terminal with vercel login typed but not run when logged out", async () => {
+				vi.mocked(getVercelCliStatus).mockReturnValue("logged-out");
+				hoisted.mockShowQuickPick.mockResolvedValueOnce(pick);
+				vi.mocked(window.showInformationMessage).mockResolvedValueOnce("Open terminal" as never);
 
-			const options = hoisted.mockShowQuickPick.mock.calls[0]?.[0] as Array<{ value: string }>;
-			expect(options.map((o) => o.value)).toEqual(["api-key", "oidc"]);
+				await expect(provider.createSession([])).rejects.toBeInstanceOf(AuthCancelledError);
+				await vi.waitFor(() => expect(hoisted.mockSendText).toHaveBeenCalled());
+
+				expect(window.showInformationMessage).toHaveBeenCalledWith(
+					expect.stringContaining("not logged in"),
+					"Open terminal",
+					"Learn more",
+				);
+				expect(hoisted.mockSendText).toHaveBeenCalledWith("vercel login", false);
+				expect(createInteractiveOidcSession).not.toHaveBeenCalled();
+				expect(await provider.getSessions()).toEqual([]);
+			});
+
+			it("opens the login docs from Learn more", async () => {
+				vi.mocked(getVercelCliStatus).mockReturnValue("logged-out");
+				hoisted.mockShowQuickPick.mockResolvedValueOnce(pick);
+				vi.mocked(window.showInformationMessage).mockResolvedValueOnce("Learn more" as never);
+
+				await provider.createSession([]).catch(() => undefined);
+				await vi.waitFor(() => expect(hoisted.mockOpenExternal).toHaveBeenCalled());
+
+				expect(hoisted.mockOpenExternal).toHaveBeenCalledWith("https://vercel.com/docs/cli/login");
+			});
+
+			it("says the CLI is missing and links the install docs", async () => {
+				vi.mocked(getVercelCliStatus).mockReturnValue("not-installed");
+				hoisted.mockShowQuickPick.mockResolvedValueOnce(pick);
+				vi.mocked(window.showInformationMessage).mockResolvedValueOnce("Learn more" as never);
+
+				await expect(provider.createSession([])).rejects.toBeInstanceOf(AuthCancelledError);
+				await vi.waitFor(() => expect(hoisted.mockOpenExternal).toHaveBeenCalled());
+
+				expect(window.showInformationMessage).toHaveBeenCalledWith(
+					expect.stringContaining("not installed"),
+					"Learn more",
+				);
+				expect(hoisted.mockOpenExternal).toHaveBeenCalledWith(
+					"https://vercel.com/docs/cli#installing-vercel-cli",
+				);
+			});
 		});
 
 		it("rejects an API key that is not a vck_ key", async () => {

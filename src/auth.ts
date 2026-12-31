@@ -9,19 +9,20 @@ import {
 	type Event,
 	EventEmitter,
 	type ExtensionContext,
+	env,
 	l10n,
 	ProgressLocation,
+	Uri,
 	window,
 } from "vscode";
 import { getConfig } from "./config";
 import { EXTENSION_ID, MODELS_ENDPOINT, SIGNED_IN_CONTEXT_KEY } from "./constants";
 import { AuthCancelledError } from "./errors";
 import { extractErrorMessage, logger } from "./logger";
-import {
-	checkVercelCliAvailable,
-	createInteractiveOidcSession,
-	refreshOidcToken,
-} from "./vercel-auth";
+import { createInteractiveOidcSession, getVercelCliStatus, refreshOidcToken } from "./vercel-auth";
+
+const VERCEL_LOGIN_DOCS = "https://vercel.com/docs/cli/login";
+const VERCEL_INSTALL_DOCS = "https://vercel.com/docs/cli#installing-vercel-cli";
 
 export const VERCEL_AI_AUTH_PROVIDER_ID = EXTENSION_ID;
 
@@ -384,11 +385,34 @@ export class VercelAIAuthenticationProvider implements AuthenticationProvider, D
 		return session;
 	}
 
+	private offerVercelCliSetup(status: "logged-out" | "not-installed"): void {
+		const loggedOut = status === "logged-out";
+		const message = loggedOut
+			? l10n.t("The Vercel CLI is not logged in. Run `vercel login`, then pick Vercel OIDC again.")
+			: l10n.t(
+					"The Vercel CLI is not installed. Install it, run `vercel login`, then pick Vercel OIDC again.",
+				);
+		const learnMore = l10n.t("Learn more");
+		const actions = loggedOut ? [l10n.t("Open terminal"), learnMore] : [learnMore];
+		void Promise.resolve(window.showInformationMessage(message, ...actions)).then((choice) => {
+			if (choice === learnMore) {
+				void env.openExternal(Uri.parse(loggedOut ? VERCEL_LOGIN_DOCS : VERCEL_INSTALL_DOCS));
+			} else if (choice) {
+				// The command is typed but not run: the login opens a browser and needs the user's consent.
+				const terminal = window.createTerminal();
+				terminal.show();
+				terminal.sendText("vercel login", false);
+			}
+		});
+	}
+
 	private async createOidcSession(): Promise<AuthenticationSession> {
-		if (!checkVercelCliAvailable()) {
-			const message = l10n.t("Vercel CLI not logged in. Please run `vercel login` first.");
-			window.showErrorMessage(message);
-			throw new Error(message);
+		const cliStatus = getVercelCliStatus();
+		if (cliStatus !== "logged-in") {
+			this.offerVercelCliSetup(cliStatus);
+			throw new AuthCancelledError(
+				cliStatus === "logged-out" ? "Vercel CLI not logged in" : "Vercel CLI not installed",
+			);
 		}
 
 		const storedToken = await createInteractiveOidcSession();
@@ -608,14 +632,11 @@ export class VercelAIAuthenticationProvider implements AuthenticationProvider, D
 			},
 		];
 
-		// Only show OIDC option if Vercel CLI is logged in
-		if (checkVercelCliAvailable()) {
-			options.push({
-				label: l10n.t("Vercel OIDC"),
-				description: l10n.t("Use a Vercel OIDC project token"),
-				value: "oidc" as AuthenticationMethod,
-			});
-		}
+		options.push({
+			label: l10n.t("Vercel OIDC"),
+			description: l10n.t("Use a Vercel OIDC project token"),
+			value: "oidc" as AuthenticationMethod,
+		});
 
 		const result = await window.showQuickPick(options, {
 			placeHolder: l10n.t("Select authentication method"),
