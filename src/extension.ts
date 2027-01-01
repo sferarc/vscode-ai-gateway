@@ -7,6 +7,7 @@ import { initializeLogger, logger } from "./logger";
 import { ModelsClient } from "./models";
 import { VercelAIChatModelProvider } from "./provider";
 import { manageProviderKeys, ProviderKeyStore } from "./provider-keys";
+import { CreditsStatusBar } from "./status-bar";
 import { StatusTool } from "./tools";
 
 export function activate(context: vscode.ExtensionContext) {
@@ -22,11 +23,15 @@ export function activate(context: vscode.ExtensionContext) {
 	const modelsClient = new ModelsClient();
 	const lastRequest = new LastChatRequestStore();
 	const providerKeys = new ProviderKeyStore(context.secrets);
+	const creditsStatusBar = new CreditsStatusBar(getActiveSession, authProvider.onDidChangeSessions);
+	context.subscriptions.push(creditsStatusBar);
+	void creditsStatusBar.refresh();
 	const provider = new VercelAIChatModelProvider(
 		getActiveSession,
 		modelsClient,
 		lastRequest,
 		providerKeys,
+		() => void creditsStatusBar.refresh(),
 	);
 	context.subscriptions.push(provider);
 	const providerDisposable = vscode.lm.registerLanguageModelChatProvider(EXTENSION_ID, provider);

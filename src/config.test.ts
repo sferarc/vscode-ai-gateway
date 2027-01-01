@@ -822,6 +822,40 @@ describe("getConfig webSearch", () => {
 	});
 });
 
+describe("getConfig statusBar", () => {
+	function statusBar(scopes: { globalValue?: unknown; workspaceValue?: unknown }) {
+		return {
+			get: vi.fn((_: string, d: unknown) => d),
+			inspect: vi.fn((key: string) => (key === "statusBar" ? { key, ...scopes } : undefined)),
+		};
+	}
+
+	it("hides the balance when the user sets false", () => {
+		getConfiguration.mockReturnValue(statusBar({ globalValue: false }));
+
+		expect(getConfig().statusBar).toBe(false);
+	});
+
+	it.each([[true], [undefined], ["false"], [0], [null]])("shows the balance for %o", (value) => {
+		getConfiguration.mockReturnValue(statusBar({ globalValue: value }));
+
+		expect(getConfig().statusBar).toBe(true);
+	});
+
+	it("ignores false set in workspace settings", () => {
+		getConfiguration.mockReturnValue(statusBar({ workspaceValue: false }));
+
+		expect(getConfig().statusBar).toBe(true);
+	});
+
+	it("declares an application scoped boolean that is on by default", () => {
+		const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+		expect(
+			manifest.contributes.configuration.properties["vercelAiGateway.statusBar"],
+		).toMatchObject({ type: "boolean", scope: "application", default: true });
+	});
+});
+
 describe("getConfig byokProviderTimeouts", () => {
 	function timeouts(scopes: { globalValue?: unknown; workspaceValue?: unknown }) {
 		return {

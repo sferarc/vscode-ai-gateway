@@ -392,6 +392,12 @@
 					"scope": "application",
 					"default": false,
 					"description": "%config.webSearch.description%"
+				},
+				"vercelAiGateway.statusBar": {
+					"type": "boolean",
+					"scope": "application",
+					"default": true,
+					"description": "%config.statusBar.description%"
 				}
 			}
 		}

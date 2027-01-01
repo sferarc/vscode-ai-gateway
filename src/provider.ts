@@ -178,12 +178,14 @@ export class VercelAIChatModelProvider implements LanguageModelChatProvider, vsc
 	 * @param modelsClient Shared with the status tool, so both read one model list cache.
 	 * @param lastRequest Shared with the status tool, which reports the last completed request's cost.
 	 * @param providerKeys The user's own provider keys, sent as request-scoped BYOK credentials.
+	 * @param onRequestCompleted Called after each request whose stream ended, so the credit balance can refresh.
 	 */
 	constructor(
 		private readonly getActiveSession?: () => Promise<ActiveSession | null>,
 		private readonly modelsClient = new ModelsClient(),
 		private readonly lastRequest?: LastChatRequestStore,
 		private readonly providerKeys?: Pick<ProviderKeyStore, "credentials">,
+		private readonly onRequestCompleted?: () => void,
 	) {
 		this.sessionChangeSubscription = authentication.onDidChangeSessions((event) => {
 			if (event.provider.id !== VERCEL_AI_AUTH_PROVIDER_ID) return;
@@ -379,6 +381,7 @@ export class VercelAIChatModelProvider implements LanguageModelChatProvider, vsc
 			if (request.generationId) {
 				this.lastRequest?.record({ generationId: request.generationId, model: model.id });
 			}
+			this.onRequestCompleted?.();
 		} catch (error) {
 			if (token.isCancellationRequested || abortController.signal.aborted) {
 				logger.debug("Request was cancelled");

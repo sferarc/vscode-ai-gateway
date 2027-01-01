@@ -20,7 +20,7 @@ interface ConnectionCheckResult {
 	latencyMs?: number;
 	modelCount?: number;
 	chatModelCount?: number;
-	credits?: { balance: string; totalUsed: string };
+	credits?: Credits;
 	spend?: MonthSpend;
 	error?: string;
 }
@@ -112,12 +112,28 @@ export async function checkConnection(
 	return result;
 }
 
+export interface Credits {
+	balance: string;
+	totalUsed: string;
+}
+
+/** The balance, or the HTTP status that refused it (absent for a network failure or a malformed body). */
+type CreditsRead = { credits: Credits } | { credits?: undefined; status?: number };
+
 /** Undefined when the balance cannot be read, so a failure here never fails the check. */
 export async function fetchCredits(
 	accessToken: string,
 	endpoint: string,
 	timeoutMs: number,
-): Promise<ConnectionCheckResult["credits"]> {
+): Promise<Credits | undefined> {
+	return (await readCredits(accessToken, endpoint, timeoutMs)).credits;
+}
+
+export async function readCredits(
+	accessToken: string,
+	endpoint: string,
+	timeoutMs: number,
+): Promise<CreditsRead> {
 	try {
 		const response = await fetch(`${endpoint}${CREDITS_ENDPOINT}`, {
 			headers: { Authorization: `Bearer ${accessToken}` },
@@ -125,19 +141,19 @@ export async function fetchCredits(
 		});
 		if (!response.ok) {
 			logger.info(`Credit balance not available: HTTP ${response.status}`);
-			return undefined;
+			return { status: response.status };
 		}
 		const body = (await response.json()) as { balance?: unknown; total_used?: unknown } | null;
 		const balance = creditAmount(body?.balance);
 		const totalUsed = creditAmount(body?.total_used);
 		if (balance === undefined || totalUsed === undefined) {
 			logger.info("Credit balance not available: the response has no balance and total_used");
-			return undefined;
+			return {};
 		}
-		return { balance, totalUsed };
+		return { credits: { balance, totalUsed } };
 	} catch (error) {
 		logger.info(`Credit balance not available: ${extractErrorMessage(error)}`);
-		return undefined;
+		return {};
 	}
 }
 

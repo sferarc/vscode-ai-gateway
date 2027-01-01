@@ -1518,6 +1518,43 @@ describe("provideLanguageModelChatResponse", () => {
 		expect(lastRequest.get()).toEqual({ generationId: "gen_01abc", model: "perplexity/sonar" });
 	});
 
+	it("reports a completed request so the credit balance can refresh", async () => {
+		const onRequestCompleted = vi.fn();
+		const provider = new VercelAIChatModelProvider(
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			onRequestCompleted,
+		);
+
+		await respondWithStream([{ type: "text-delta", text: "Answer" }], {}, provider);
+
+		expect(onRequestCompleted).toHaveBeenCalledTimes(1);
+	});
+
+	it("does not report a request whose stream threw", async () => {
+		const { logger } = await import("./logger");
+		const logError = vi.spyOn(logger, "error").mockImplementation(() => {});
+		const onRequestCompleted = vi.fn();
+		const provider = new VercelAIChatModelProvider(
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			onRequestCompleted,
+		);
+		const failing = (async function* () {
+			yield* [];
+			throw new Error("connection reset");
+		})();
+
+		await respondWithStream(failing as never, {}, provider);
+
+		expect(onRequestCompleted).not.toHaveBeenCalled();
+		logError.mockRestore();
+	});
+
 	it("keeps the previous record when a request carries no generation id", async () => {
 		const { LastChatRequestStore } = await import("./last-request");
 		const lastRequest = new LastChatRequestStore();
