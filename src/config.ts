@@ -49,6 +49,8 @@ export function getConfig() {
 		),
 		// Each search bills the user's credits and sends the query to Perplexity, so a cloned repo must not turn it on.
 		webSearch: config.inspect<unknown>("webSearch")?.globalValue === true,
+		// The balance belongs to the user's session, not to a folder, so only user settings hide it.
+		statusBar: config.inspect<unknown>("statusBar")?.globalValue !== false,
 	};
 }
 

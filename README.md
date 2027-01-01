@@ -21,6 +21,7 @@ The same steps open as the **Get started with Vercel AI Gateway** walkthrough on
 - **Tool calling** with VS Code's tools.
 - **Web search, opt in.** With `vercelAiGateway.webSearch` on, models that call tools can search the web through the gateway's Perplexity search tool.
 - **PDF input.** A PDF in a message or a tool result is sent as a file to models the gateway lists as taking PDF input; other models get a placeholder saying the content is unsupported.
+- **Credit balance in the status bar.** The active session's gateway balance shows on the right of the status bar, refreshed after each chat request and when the session changes. Click it to run Check Connection.
 - **Prompt caching.** When VS Code marks cache breakpoints in a request, the gateway is asked to cache the prompt for models that support it.
 
 ## Install
@@ -87,8 +88,10 @@ Where the extension sends requests and how long it waits for them.
 | --- | --- | --- |
 | `vercelAiGateway.endpoint` | `https://ai-gateway.vercel.sh` | AI Gateway endpoint URL. Change it for self-hosted or regional deployments. |
 | `vercelAiGateway.timeout` | `30000` | Longest time, in milliseconds, the model may stay silent before its first chunk or between any two chunks. Allowed range is 5000 to 300000. |
+| `vercelAiGateway.statusBar` | `true` | Shows the active session's credit balance in the status bar. |
 
 - `endpoint` is read from user settings only: a workspace `.vscode/settings.json` cannot change it, because requests to it carry your key or token. An empty value uses the default.
+- `statusBar`: the balance is read from the gateway on start, when the session changes and after each chat request, never on a timer. It is hidden when the gateway refuses the session access to the balance, and a failed refresh keeps the last balance with "(stale)" in its tooltip. Only read from user settings.
 - When `timeout` runs out, the request stops and the chat shows an error saying it timed out. It does not limit the total length of an answer. Loading the model list also gives up after this long.
 
 ### Privacy
